@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">QuickScan</string>
+
+    <string name="camera_permission_title">Нужен доступ к камере</string>
+    <string name="camera_permission_message">QuickScan использует камеру для мгновенного поиска QR-кодов и штрихкодов. Также можно распознать код с фото из галереи.</string>
+    <string name="grant_camera_permission">Разрешить камеру</string>
+    <string name="open_app_settings">Открыть настройки</string>
+
+    <string name="scan_hint">Наведите камеру на QR-код или штрихкод</string>
+    <string name="torch_toggle">Переключить фонарик</string>
+    <string name="pick_from_gallery">Выбрать из галереи</string>
+    <string name="scanning_image">Распознаём изображение…</string>
+    <string name="no_barcode_found_in_image">На выбранном изображении код не найден</string>
+    <string name="image_scan_failed">Не удалось прочитать выбранное изображение</string>
+    <string name="no_app_to_open">Не найдено приложение для открытия</string>
+
+    <string name="action_open">Открыть</string>
+    <string name="action_copy">Копировать</string>
+    <string name="action_copied">Скопировано</string>
+    <string name="action_share">Поделиться</string>
+    <string name="share_chooser_title">Поделиться результатом</string>
+
+    <string name="content_type_url">Ссылка</string>
+    <string name="content_type_wifi">Wi-Fi</string>
+    <string name="content_type_email">Почта</string>
+    <string name="content_type_phone">Телефон</string>
+    <string name="content_type_sms">SMS</string>
+    <string name="content_type_geo">Геопозиция</string>
+    <string name="content_type_contact">Контакт</string>
+    <string name="content_type_product">Товар</string>
+    <string name="content_type_text">Текст</string>
+
+    <string name="wifi_network_label">Сеть</string>
+    <string name="wifi_password_label">Пароль</string>
+    <string name="wifi_security_label">Защита</string>
+    <string name="wifi_security_open">Без пароля</string>
+</resources>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">QuickScan</string>
+
+    <string name="camera_permission_title">Camera access required</string>
+    <string name="camera_permission_message">QuickScan uses your camera to detect QR codes and barcodes instantly. You can also scan an image from your gallery.</string>
+    <string name="grant_camera_permission">Allow camera</string>
+    <string name="open_app_settings">Open settings</string>
+
+    <string name="scan_hint">Point the camera at a QR code or barcode</string>
+    <string name="torch_toggle">Toggle flashlight</string>
+    <string name="pick_from_gallery">Scan from gallery</string>
+    <string name="scanning_image">Scanning image…</string>
+    <string name="no_barcode_found_in_image">No QR code or barcode found in this image</string>
+    <string name="image_scan_failed">Could not read the selected image</string>
+    <string name="no_app_to_open">No app found to open this content</string>
+
+    <string name="action_open">Open</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_copied">Copied</string>
+    <string name="action_share">Share</string>
+    <string name="share_chooser_title">Share scanned content</string>
+
+    <string name="content_type_url">Link</string>
+    <string name="content_type_wifi">Wi-Fi</string>
+    <string name="content_type_email">Email</string>
+    <string name="content_type_phone">Phone</string>
+    <string name="content_type_sms">SMS</string>
+    <string name="content_type_geo">Location</string>
+    <string name="content_type_contact">Contact</string>
+    <string name="content_type_product">Product</string>
+    <string name="content_type_text">Text</string>
+
+    <string name="wifi_network_label">Network</string>
+    <string name="wifi_password_label">Password</string>
+    <string name="wifi_security_label">Security</string>
+    <string name="wifi_security_open">Open</string>
+</resources>
