@@ -183,7 +183,7 @@ fun ScannerScreen() {
 
     val cameraController = remember(context) {
         LifecycleCameraController(context).apply {
-            setEnabledUseCases(CameraController.IMAGE_ANALYSIS or CameraController.PREVIEW)
+            setEnabledUseCases(CameraController.IMAGE_ANALYSIS)
             isPinchToZoomEnabled = true
             isTapToFocusEnabled = true
             imageAnalysisBackpressureStrategy = ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST
@@ -234,7 +234,9 @@ fun ScannerScreen() {
                 {
                     isCameraInitialized = true
                     hasFlashUnit = cameraController.cameraInfo?.hasFlashUnit() == true
-                    cameraController.enableTorch(isTorchEnabled && hasFlashUnit)
+                    if (hasFlashUnit) {
+                        cameraController.enableTorch(isTorchEnabled)
+                    }
                 },
                 mainExecutor,
             )
