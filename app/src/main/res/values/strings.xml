@@ -8,6 +8,8 @@
     <string name="open_app_settings">Open settings</string>
 
     <string name="scan_hint">Point the camera at a QR code or barcode</string>
+    <string name="multi_code_hint">Tap a dot to inspect a code</string>
+    <string name="close_frozen_view">Resume camera</string>
     <string name="torch_toggle">Toggle flashlight</string>
     <string name="pick_from_gallery">Scan from gallery</string>
     <string name="scanning_image">Scanning image…</string>
@@ -19,6 +21,11 @@
     <string name="action_copy">Copy</string>
     <string name="action_copied">Copied</string>
     <string name="action_share">Share</string>
+    <string name="action_save_image">Save image</string>
+    <string name="action_saved_image">Saved</string>
+    <string name="image_saved_to_gallery">Saved to gallery</string>
+    <string name="image_save_failed">Could not save image</string>
+    <string name="storage_permission_denied">Storage permission is required to save images</string>
     <string name="share_chooser_title">Share scanned content</string>
 
     <string name="content_type_url">Link</string>

@@ -1,6 +1,7 @@
 package com.quickscan.app
 
 import com.google.mlkit.vision.barcode.common.Barcode
+import com.quickscan.app.model.BarcodeSymbology
 import com.quickscan.app.model.ScanContentType
 import com.quickscan.app.scanner.BarcodeParser
 import org.junit.Assert.assertEquals
@@ -56,5 +57,13 @@ class BarcodeParserTest {
         assertEquals("EAN-13", BarcodeParser.formatLabel(Barcode.FORMAT_EAN_13))
         assertEquals("Code 128", BarcodeParser.formatLabel(Barcode.FORMAT_CODE_128))
         assertEquals("Data Matrix", BarcodeParser.formatLabel(Barcode.FORMAT_DATA_MATRIX))
+    }
+
+    @Test
+    fun `maps ml kit formats to symbology enum`() {
+        assertEquals(BarcodeSymbology.QR_CODE, BarcodeParser.toSymbology(Barcode.FORMAT_QR_CODE))
+        assertEquals(BarcodeSymbology.EAN_13, BarcodeParser.toSymbology(Barcode.FORMAT_EAN_13))
+        assertEquals(BarcodeSymbology.CODE_128, BarcodeParser.toSymbology(Barcode.FORMAT_CODE_128))
+        assertEquals(BarcodeSymbology.UNKNOWN, BarcodeParser.toSymbology(Barcode.FORMAT_UNKNOWN))
     }
 }

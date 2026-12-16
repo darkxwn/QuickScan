@@ -1,16 +1,33 @@
 package com.quickscan.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateRectAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
@@ -24,12 +41,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import com.quickscan.app.model.ScanResult
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Fullscreen viewfinder overlay that smoothly shrinks onto the detected barcode's bounds.
@@ -38,6 +55,7 @@ import kotlin.math.min
 fun ScannerOverlay(
     detectedBounds: Rect?,
     isLocked: Boolean,
+    showRestingFrame: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
@@ -51,7 +69,14 @@ fun ScannerOverlay(
     val restingStrokePx = with(density) { 3.5.dp.toPx() }
     val lockedStrokePx = with(density) { 4.5.dp.toPx() }
 
-    val targetRect = remember(canvasSize, detectedBounds, marginPx, detectionPaddingPx, minBoxSizePx) {
+    val targetRect = remember(
+        canvasSize,
+        detectedBounds,
+        showRestingFrame,
+        marginPx,
+        detectionPaddingPx,
+        minBoxSizePx,
+    ) {
         if (canvasSize.width == 0 || canvasSize.height == 0) {
             Rect.Zero
         } else if (detectedBounds != null && !detectedBounds.isEmpty) {
@@ -63,11 +88,13 @@ fun ScannerOverlay(
                 maxWidth = canvasSize.width.toFloat(),
                 maxHeight = canvasSize.height.toFloat(),
             )
-        } else {
+        } else if (showRestingFrame) {
             val side = min(canvasSize.width, canvasSize.height) * 0.62f
             val left = (canvasSize.width - side) / 2f
             val top = (canvasSize.height - side) / 2f
             Rect(left, top, left + side, top + side)
+        } else {
+            Rect.Zero
         }
     }
 
@@ -90,7 +117,11 @@ fun ScannerOverlay(
         label = "bracket_color",
     )
 
-    val scrimAlpha = if (isLocked) 0.60f else 0.44f
+    val scrimAlpha = when {
+        isLocked -> 0.60f
+        !showRestingFrame -> 0.30f
+        else -> 0.44f
+    }
     val strokeWidth = if (isLocked || detectedBounds != null) lockedStrokePx else restingStrokePx
 
     Canvas(
@@ -101,14 +132,15 @@ fun ScannerOverlay(
                 compositingStrategy = CompositingStrategy.Offscreen
             },
     ) {
-        if (animatedRect.isEmpty) return@Canvas
+        drawRect(color = Color.Black.copy(alpha = scrimAlpha))
+
+        val hasVisibleFrame = (showRestingFrame || detectedBounds != null) && !animatedRect.isEmpty
+        if (!hasVisibleFrame) return@Canvas
 
         val effectiveCornerRadius = min(
             cornerRadiusPx,
             min(animatedRect.width, animatedRect.height) * 0.25f,
         )
-
-        drawRect(color = Color.Black.copy(alpha = scrimAlpha))
 
         drawRoundRect(
             color = Color.Transparent,
@@ -135,6 +167,63 @@ fun ScannerOverlay(
             cornerRadius = effectiveCornerRadius,
             bracketLength = min(bracketLengthPx, min(animatedRect.width, animatedRect.height) * 0.32f),
         )
+    }
+}
+
+data class PositionedCode(
+    val result: ScanResult,
+    val mappedBounds: Rect,
+)
+
+@Composable
+fun CodeDotsOverlay(
+    codes: List<PositionedCode>,
+    selectedResult: ScanResult?,
+    onSelectCode: (PositionedCode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val touchTargetPx = with(density) { 48.dp.toPx() }
+    val infiniteTransition = rememberInfiniteTransition(label = "dot_pulse")
+    val pulseScale by infiniteTransition.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.10f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "dot_scale",
+    )
+
+    Box(modifier = modifier.fillMaxSize()) {
+        codes.forEachIndexed { index, item ->
+            if (selectedResult === item.result) return@forEachIndexed
+            val center = item.mappedBounds.center
+            val offsetX = (center.x - touchTargetPx / 2f).roundToInt()
+            val offsetY = (center.y - touchTargetPx / 2f).roundToInt()
+
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .offset { IntOffset(offsetX, offsetY) }
+                    .size(48.dp)
+                    .clickable(
+                        interactionSource = remember(index) { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { onSelectCode(item) },
+                    ),
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                    border = BorderStroke(3.dp, Color.White),
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .size(26.dp)
+                        .scale(pulseScale),
+                ) {}
+            }
+        }
     }
 }
 

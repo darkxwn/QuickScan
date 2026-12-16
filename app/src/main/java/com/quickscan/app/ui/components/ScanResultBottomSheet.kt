@@ -1,10 +1,19 @@
 package com.quickscan.app.ui.components
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LocationOn
@@ -34,6 +44,7 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -46,11 +57,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -58,10 +74,16 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.quickscan.app.R
 import com.quickscan.app.model.ScanContentType
 import com.quickscan.app.model.ScanResult
+import com.quickscan.app.scanner.BarcodeCardExporter
+import com.quickscan.app.scanner.BarcodeGenerator
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,12 +94,78 @@ fun ScanResultBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
+    val coroutineScope = rememberCoroutineScope()
+
     var copied by remember(result) { mutableStateOf(false) }
+    var isSavingImage by remember(result) { mutableStateOf(false) }
+    var imageSaved by remember(result) { mutableStateOf(false) }
+
+    val typeLabel = contentTypeTitle(result.contentType)
+    val isSquareCode = BarcodeGenerator.isSquareSymbology(result.symbology)
+
+    val codeBitmap by produceState<Bitmap?>(initialValue = null, key1 = result) {
+        value = withContext(Dispatchers.Default) {
+            BarcodeGenerator.generateBitmap(
+                rawValue = result.rawValue,
+                symbology = result.symbology,
+                widthPx = if (isSquareCode) 480 else 720,
+                heightPx = if (isSquareCode) 480 else 220,
+            )
+        }
+    }
+
+    fun triggerSaveImage() {
+        if (isSavingImage) return
+        coroutineScope.launch {
+            isSavingImage = true
+            val saveResult = BarcodeCardExporter.saveToGallery(
+                context = context,
+                result = result,
+                typeLabel = typeLabel,
+            )
+            isSavingImage = false
+            saveResult.onSuccess {
+                imageSaved = true
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.image_saved_to_gallery),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }.onFailure {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.image_save_failed),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+
+    val storagePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            triggerSaveImage()
+        } else {
+            Toast.makeText(
+                context,
+                context.getString(R.string.storage_permission_denied),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
 
     LaunchedEffect(copied) {
         if (copied) {
             delay(1600)
             copied = false
+        }
+    }
+
+    LaunchedEffect(imageSaved) {
+        if (imageSaved) {
+            delay(1800)
+            imageSaved = false
         }
     }
 
@@ -93,7 +181,7 @@ fun ScanResultBottomSheet(
                 .padding(horizontal = 24.dp)
                 .navigationBarsPadding()
                 .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // Header: Content type icon + title + barcode format badge
             Row(
@@ -115,7 +203,7 @@ fun ScanResultBottomSheet(
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = contentTypeTitle(result.contentType),
+                        text = typeLabel,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -129,6 +217,39 @@ fun ScanResultBottomSheet(
                 }
             }
 
+            // Rendered QR/barcode between type header and scanned text
+            codeBitmap?.let { bitmap ->
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color.White,
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        ),
+                    ) {
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = result.formatLabel,
+                            contentScale = ContentScale.Fit,
+                            modifier = if (isSquareCode) {
+                                Modifier
+                                    .padding(14.dp)
+                                    .size(156.dp)
+                            } else {
+                                Modifier
+                                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                                    .fillMaxWidth()
+                                    .height(84.dp)
+                            },
+                        )
+                    }
+                }
+            }
+
             // Scanned payload card
             Surface(
                 shape = RoundedCornerShape(20.dp),
@@ -138,7 +259,7 @@ fun ScanResultBottomSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 240.dp)
+                        .heightIn(max = 200.dp)
                         .verticalScroll(rememberScrollState())
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -171,7 +292,7 @@ fun ScanResultBottomSheet(
                 }
             }
 
-            // Action buttons row
+            // Primary utility actions: Copy & Share
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -227,32 +348,86 @@ fun ScanResultBottomSheet(
                 }
             }
 
-            val actionUri = result.actionUri
-            if (actionUri != null) {
-                Button(
+            // Secondary row: Save as image + Open (if openable URI)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                FilledTonalButton(
                     onClick = {
-                        try {
-                            val openIntent = Intent(Intent.ACTION_VIEW, Uri.parse(actionUri))
-                            context.startActivity(openIntent)
-                        } catch (_: ActivityNotFoundException) {
-                            Toast.makeText(
+                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                            val hasPerm = ContextCompat.checkSelfPermission(
                                 context,
-                                context.getString(R.string.no_app_to_open),
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                                Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (hasPerm) {
+                                triggerSaveImage()
+                            } else {
+                                storagePermissionLauncher.launch(
+                                    Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                                )
+                            }
+                        } else {
+                            triggerSaveImage()
                         }
                     },
+                    enabled = !isSavingImage,
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .weight(1f)
                         .height(48.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.OpenInNew,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
+                    if (isSavingImage) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (imageSaved) Icons.Rounded.Check else Icons.Rounded.Download,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                     Spacer(Modifier.width(8.dp))
-                    Text(text = stringResource(R.string.action_open))
+                    Text(
+                        text = stringResource(
+                            if (imageSaved) R.string.action_saved_image else R.string.action_save_image,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                val actionUri = result.actionUri
+                if (actionUri != null) {
+                    Button(
+                        onClick = {
+                            try {
+                                val openIntent = Intent(Intent.ACTION_VIEW, Uri.parse(actionUri))
+                                context.startActivity(openIntent)
+                            } catch (_: ActivityNotFoundException) {
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.no_app_to_open),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.action_open),
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }

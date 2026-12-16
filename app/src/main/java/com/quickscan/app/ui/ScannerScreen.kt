@@ -5,8 +5,10 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,6 +20,7 @@ import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,6 +39,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FlashlightOff
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -64,11 +68,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.app.ActivityCompat
@@ -83,11 +91,22 @@ import com.quickscan.app.R
 import com.quickscan.app.model.ScanResult
 import com.quickscan.app.scanner.BarcodeParser
 import com.quickscan.app.scanner.GalleryBarcodeScanner
+import com.quickscan.app.ui.components.CodeDotsOverlay
+import com.quickscan.app.ui.components.PositionedCode
 import com.quickscan.app.ui.components.ScanResultBottomSheet
 import com.quickscan.app.ui.components.ScannerOverlay
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
+import kotlin.math.min
+
+private data class FrozenSession(
+    val bitmap: Bitmap?,
+    val sourceWidth: Int,
+    val sourceHeight: Int,
+    val isFitScale: Boolean,
+    val codes: List<ScanResult>,
+)
 
 @Composable
 fun ScannerScreen() {
@@ -107,10 +126,48 @@ fun ScannerScreen() {
     var hasFlashUnit by remember { mutableStateOf(false) }
     var isCameraInitialized by remember { mutableStateOf(false) }
 
+    var containerSize by remember { mutableStateOf(IntSize.Zero) }
+    var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
+
     var isScanningImage by remember { mutableStateOf(false) }
+    var frozenSession by remember { mutableStateOf<FrozenSession?>(null) }
     var liveDetectedBounds by remember { mutableStateOf<Rect?>(null) }
     var lockedResult by remember { mutableStateOf<ScanResult?>(null) }
     var activeResult by remember { mutableStateOf<ScanResult?>(null) }
+
+    fun clearSession() {
+        frozenSession = null
+        liveDetectedBounds = null
+        lockedResult = null
+        activeResult = null
+    }
+
+    val positionedCodes = remember(frozenSession, containerSize) {
+        val session = frozenSession ?: return@remember emptyList()
+        if (containerSize.width == 0 || containerSize.height == 0) return@remember emptyList()
+        session.codes.mapIndexed { index, code ->
+            val rawBounds = code.boundingBox ?: fallbackBox(
+                sourceWidth = session.sourceWidth,
+                sourceHeight = session.sourceHeight,
+                index = index,
+                total = session.codes.size,
+            )
+            PositionedCode(
+                result = code,
+                mappedBounds = mapSourceRectToContainer(
+                    source = rawBounds,
+                    sourceWidth = session.sourceWidth,
+                    sourceHeight = session.sourceHeight,
+                    containerSize = containerSize,
+                    isFitScale = session.isFitScale,
+                ),
+            )
+        }
+    }
+
+    BackHandler(enabled = frozenSession != null && activeResult == null) {
+        clearSession()
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -126,12 +183,35 @@ fun ScannerScreen() {
         coroutineScope.launch {
             isScanningImage = true
             try {
-                val scanned = GalleryBarcodeScanner.scanUri(context, uri)
-                if (scanned != null) {
-                    lockedResult = null
-                    liveDetectedBounds = null
+                val output = GalleryBarcodeScanner.scanUri(context, uri)
+                if (output != null) {
+                    isTorchEnabled = false
+                    val session = FrozenSession(
+                        bitmap = output.bitmap,
+                        sourceWidth = output.bitmap.width,
+                        sourceHeight = output.bitmap.height,
+                        isFitScale = true,
+                        codes = output.codes,
+                    )
+                    frozenSession = session
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    activeResult = scanned
+                    if (output.codes.size == 1) {
+                        val single = output.codes.first()
+                        liveDetectedBounds = single.boundingBox?.let {
+                            mapSourceRectToContainer(
+                                source = it,
+                                sourceWidth = output.bitmap.width,
+                                sourceHeight = output.bitmap.height,
+                                containerSize = containerSize,
+                                isFitScale = true,
+                            )
+                        }
+                        lockedResult = single
+                    } else {
+                        liveDetectedBounds = null
+                        lockedResult = null
+                        activeResult = null
+                    }
                 } else {
                     snackbarHostState.showSnackbar(
                         context.getString(R.string.no_barcode_found_in_image),
@@ -198,9 +278,6 @@ fun ScannerScreen() {
         BarcodeScanning.getClient(options)
     }
 
-    var previewCenterX by remember { mutableStateOf(0f) }
-    var previewCenterY by remember { mutableStateOf(0f) }
-
     DisposableEffect(hasCameraPermission, cameraController, lifecycleOwner) {
         if (hasCameraPermission) {
             val mainExecutor = ContextCompat.getMainExecutor(context)
@@ -211,21 +288,43 @@ fun ScannerScreen() {
                     ImageAnalysis.COORDINATE_SYSTEM_VIEW_REFERENCED,
                     mainExecutor,
                 ) { result ->
-                    if (activeResult != null || lockedResult != null || isScanningImage) {
+                    if (
+                        frozenSession != null ||
+                        activeResult != null ||
+                        lockedResult != null ||
+                        isScanningImage
+                    ) {
                         return@MlKitAnalyzer
                     }
                     val barcodes = result?.getValue(barcodeScanner).orEmpty()
-                    val picked = BarcodeParser.pickClosestBarcode(
-                        barcodes = barcodes,
-                        centerX = previewCenterX,
-                        centerY = previewCenterY,
+                    val parsedList = barcodes.mapNotNull { BarcodeParser.parse(it) }
+                    if (parsedList.isEmpty()) {
+                        liveDetectedBounds = null
+                        return@MlKitAnalyzer
+                    }
+
+                    val snapshot = previewViewRef?.bitmap
+                    val viewW = previewViewRef?.width?.takeIf { it > 0 } ?: containerSize.width
+                    val viewH = previewViewRef?.height?.takeIf { it > 0 } ?: containerSize.height
+
+                    isTorchEnabled = false
+                    frozenSession = FrozenSession(
+                        bitmap = snapshot,
+                        sourceWidth = viewW,
+                        sourceHeight = viewH,
+                        isFitScale = false,
+                        codes = parsedList,
                     )
-                    val parsed = picked?.let { BarcodeParser.parse(it) }
-                    if (parsed != null) {
-                        liveDetectedBounds = parsed.boundingBox
-                        lockedResult = parsed
+
+                    if (parsedList.size == 1) {
+                        val single = parsedList.first()
+                        liveDetectedBounds = single.boundingBox
+                        lockedResult = single
                     } else {
                         liveDetectedBounds = null
+                        lockedResult = null
+                        activeResult = null
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     }
                 },
             )
@@ -262,6 +361,9 @@ fun ScannerScreen() {
         }
     }
 
+    val currentSession = frozenSession
+    val isMultiCodeMode = currentSession != null && currentSession.codes.size >= 2
+
     Scaffold(
         containerColor = Color.Black,
         contentWindowInsets = WindowInsets(0),
@@ -275,7 +377,8 @@ fun ScannerScreen() {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .onSizeChanged { containerSize = it },
         ) {
             if (hasCameraPermission) {
                 AndroidView(
@@ -284,44 +387,11 @@ fun ScannerScreen() {
                             scaleType = PreviewView.ScaleType.FILL_CENTER
                             implementationMode = PreviewView.ImplementationMode.PERFORMANCE
                             controller = cameraController
-                            addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
-                                previewCenterX = view.width / 2f
-                                previewCenterY = view.height / 2f
-                            }
-                        }
+                        }.also { previewViewRef = it }
                     },
                     modifier = Modifier.fillMaxSize(),
                 )
-
-                ScannerOverlay(
-                    detectedBounds = liveDetectedBounds,
-                    isLocked = lockedResult != null || activeResult != null,
-                    modifier = Modifier.fillMaxSize(),
-                )
-
-                // Subtle top status pill
-                AnimatedVisibility(
-                    visible = activeResult == null,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .statusBarsPadding()
-                        .padding(top = 16.dp, start = 24.dp, end = 24.dp),
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.scan_hint),
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-                        )
-                    }
-                }
-            } else {
+            } else if (currentSession == null) {
                 CameraPermissionPlaceholder(
                     permissionRequestedOnce = permissionRequestedOnce,
                     onRequestPermission = {
@@ -336,7 +406,85 @@ fun ScannerScreen() {
                 )
             }
 
-            // Bottom floating M3 dock: Flashlight + Gallery
+            // Frozen frame (either camera snapshot on scan or picked gallery image)
+            val frozenBitmap = currentSession?.bitmap
+            if (frozenBitmap != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black),
+                ) {
+                    Image(
+                        bitmap = frozenBitmap.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = if (currentSession.isFitScale) {
+                            ContentScale.Fit
+                        } else {
+                            ContentScale.Crop
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+
+            if (hasCameraPermission || currentSession != null) {
+                ScannerOverlay(
+                    detectedBounds = liveDetectedBounds,
+                    isLocked = lockedResult != null || activeResult != null,
+                    showRestingFrame = !isMultiCodeMode,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
+            if (isMultiCodeMode && positionedCodes.isNotEmpty()) {
+                CodeDotsOverlay(
+                    codes = positionedCodes,
+                    selectedResult = activeResult ?: lockedResult,
+                    onSelectCode = { item ->
+                        if (lockedResult == null && activeResult == null) {
+                            liveDetectedBounds = item.mappedBounds
+                            lockedResult = item.result
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
+            // Top status pill
+            val topHintText = when {
+                isMultiCodeMode && activeResult == null -> stringResource(R.string.multi_code_hint)
+                hasCameraPermission && currentSession == null && activeResult == null -> {
+                    stringResource(R.string.scan_hint)
+                }
+                else -> null
+            }
+
+            AnimatedVisibility(
+                visible = topHintText != null,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 16.dp, start = 24.dp, end = 24.dp),
+            ) {
+                if (topHintText != null) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ) {
+                        Text(
+                            text = topHintText,
+                            style = MaterialTheme.typography.labelLarge,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+            }
+
+            // Bottom floating M3 dock
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
@@ -352,11 +500,25 @@ fun ScannerScreen() {
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (hasCameraPermission) {
+                    if (isMultiCodeMode) {
+                        FilledTonalIconButton(
+                            onClick = { clearSession() },
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            modifier = Modifier.size(52.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.close_frozen_view),
+                            )
+                        }
+                    } else if (hasCameraPermission) {
                         FilledTonalIconToggleButton(
                             checked = isTorchEnabled,
                             onCheckedChange = { isTorchEnabled = it },
-                            enabled = hasFlashUnit,
+                            enabled = hasFlashUnit && currentSession == null,
                             colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                 contentColor = MaterialTheme.colorScheme.onSurface,
@@ -410,13 +572,67 @@ fun ScannerScreen() {
             ScanResultBottomSheet(
                 result = currentResult,
                 onDismiss = {
-                    activeResult = null
-                    lockedResult = null
-                    liveDetectedBounds = null
+                    if (isMultiCodeMode) {
+                        activeResult = null
+                        lockedResult = null
+                        liveDetectedBounds = null
+                    } else {
+                        clearSession()
+                    }
                 },
             )
         }
     }
+}
+
+private fun mapSourceRectToContainer(
+    source: Rect,
+    sourceWidth: Int,
+    sourceHeight: Int,
+    containerSize: IntSize,
+    isFitScale: Boolean,
+): Rect {
+    if (
+        sourceWidth <= 0 ||
+        sourceHeight <= 0 ||
+        containerSize.width <= 0 ||
+        containerSize.height <= 0
+    ) {
+        return source
+    }
+    val cw = containerSize.width.toFloat()
+    val ch = containerSize.height.toFloat()
+    val sw = sourceWidth.toFloat()
+    val sh = sourceHeight.toFloat()
+
+    val scale = if (isFitScale) {
+        min(cw / sw, ch / sh)
+    } else {
+        maxOf(cw / sw, ch / sh)
+    }
+    val offsetX = (cw - sw * scale) / 2f
+    val offsetY = (ch - sh * scale) / 2f
+
+    return Rect(
+        left = offsetX + source.left * scale,
+        top = offsetY + source.top * scale,
+        right = offsetX + source.right * scale,
+        bottom = offsetY + source.bottom * scale,
+    )
+}
+
+private fun fallbackBox(
+    sourceWidth: Int,
+    sourceHeight: Int,
+    index: Int,
+    total: Int,
+): Rect {
+    val w = sourceWidth.coerceAtLeast(1).toFloat()
+    val h = sourceHeight.coerceAtLeast(1).toFloat()
+    val cx = w * ((index + 1f) / (total + 1f))
+    val cy = h * 0.5f
+    val half = min(w, h) * 0.1f
+    return Rect(cx - half, cy - half, cx + half, cy + half)
 }
 
 @Composable

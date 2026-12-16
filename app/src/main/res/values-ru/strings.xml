@@ -8,6 +8,8 @@
     <string name="open_app_settings">Открыть настройки</string>
 
     <string name="scan_hint">Наведите камеру на QR-код или штрихкод</string>
+    <string name="multi_code_hint">Нажмите на точку, чтобы выбрать код</string>
+    <string name="close_frozen_view">Вернуться к камере</string>
     <string name="torch_toggle">Переключить фонарик</string>
     <string name="pick_from_gallery">Выбрать из галереи</string>
     <string name="scanning_image">Распознаём изображение…</string>
@@ -19,6 +21,11 @@
     <string name="action_copy">Копировать</string>
     <string name="action_copied">Скопировано</string>
     <string name="action_share">Поделиться</string>
+    <string name="action_save_image">Сохранить</string>
+    <string name="action_saved_image">Сохранено</string>
+    <string name="image_saved_to_gallery">Сохранено в галерею</string>
+    <string name="image_save_failed">Не удалось сохранить картинку</string>
+    <string name="storage_permission_denied">Нужен доступ к хранилищу для сохранения</string>
     <string name="share_chooser_title">Поделиться результатом</string>
 
     <string name="content_type_url">Ссылка</string>

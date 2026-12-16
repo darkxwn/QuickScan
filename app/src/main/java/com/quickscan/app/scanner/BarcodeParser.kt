@@ -2,6 +2,7 @@ package com.quickscan.app.scanner
 
 import androidx.compose.ui.geometry.Rect
 import com.google.mlkit.vision.barcode.common.Barcode
+import com.quickscan.app.model.BarcodeSymbology
 import com.quickscan.app.model.ScanContentType
 import com.quickscan.app.model.ScanResult
 import com.quickscan.app.model.WifiDetails
@@ -31,6 +32,7 @@ object BarcodeParser {
             ?: return null
         val display = barcode.displayValue?.takeIf { it.isNotBlank() } ?: raw
         val format = formatLabel(barcode.format)
+        val symbology = toSymbology(barcode.format)
         val viewBox = barcode.boundingBox?.let {
             Rect(
                 left = it.left.toFloat(),
@@ -68,6 +70,7 @@ object BarcodeParser {
             rawValue = raw,
             displayValue = display,
             formatLabel = format,
+            symbology = symbology,
             contentType = contentType,
             actionUri = actionUri,
             wifiDetails = wifiDetails,
@@ -155,6 +158,23 @@ object BarcodeParser {
         } else {
             "https://$trimmed"
         }
+    }
+
+    fun toSymbology(format: Int): BarcodeSymbology = when (format) {
+        Barcode.FORMAT_QR_CODE -> BarcodeSymbology.QR_CODE
+        Barcode.FORMAT_AZTEC -> BarcodeSymbology.AZTEC
+        Barcode.FORMAT_DATA_MATRIX -> BarcodeSymbology.DATA_MATRIX
+        Barcode.FORMAT_PDF417 -> BarcodeSymbology.PDF_417
+        Barcode.FORMAT_EAN_13 -> BarcodeSymbology.EAN_13
+        Barcode.FORMAT_EAN_8 -> BarcodeSymbology.EAN_8
+        Barcode.FORMAT_UPC_A -> BarcodeSymbology.UPC_A
+        Barcode.FORMAT_UPC_E -> BarcodeSymbology.UPC_E
+        Barcode.FORMAT_CODE_128 -> BarcodeSymbology.CODE_128
+        Barcode.FORMAT_CODE_39 -> BarcodeSymbology.CODE_39
+        Barcode.FORMAT_CODE_93 -> BarcodeSymbology.CODE_93
+        Barcode.FORMAT_CODABAR -> BarcodeSymbology.CODABAR
+        Barcode.FORMAT_ITF -> BarcodeSymbology.ITF
+        else -> BarcodeSymbology.UNKNOWN
     }
 
     fun formatLabel(format: Int): String = when (format) {
