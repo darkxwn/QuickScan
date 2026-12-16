@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Description
@@ -36,7 +37,6 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.QrCode2
@@ -57,7 +57,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -103,8 +102,10 @@ fun ScanResultBottomSheet(
     val typeLabel = contentTypeTitle(result.contentType)
     val isSquareCode = BarcodeGenerator.isSquareSymbology(result.symbology)
 
-    val codeBitmap by produceState<Bitmap?>(initialValue = null, key1 = result) {
-        value = withContext(Dispatchers.Default) {
+    var codeBitmap by remember(result) { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(result, isSquareCode) {
+        codeBitmap = withContext(Dispatchers.Default) {
             BarcodeGenerator.generateBitmap(
                 rawValue = result.rawValue,
                 symbology = result.symbology,
@@ -418,7 +419,7 @@ fun ScanResultBottomSheet(
                             .height(48.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.OpenInNew,
+                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
