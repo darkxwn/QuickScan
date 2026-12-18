@@ -34,6 +34,21 @@ object GalleryBarcodeScanner {
         val bitmap = decodeOrientedBitmap(context, uri)
             ?: throw IllegalStateException("Unable to decode image")
 
+        try {
+            val parsed = scanBitmap(bitmap)
+            if (parsed.isEmpty()) {
+                bitmap.recycle()
+                null
+            } else {
+                GalleryScanOutput(bitmap = bitmap, codes = parsed)
+            }
+        } catch (t: Throwable) {
+            bitmap.recycle()
+            throw t
+        }
+    }
+
+    suspend fun scanBitmap(bitmap: Bitmap): List<ScanResult> = withContext(Dispatchers.Default) {
         val options = BarcodeScannerOptions.Builder()
             .setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS)
             .build()
@@ -54,16 +69,7 @@ object GalleryBarcodeScanner {
                         }
                     }
             }
-            val parsed = barcodes.mapNotNull { BarcodeParser.parse(it) }
-            if (parsed.isEmpty()) {
-                bitmap.recycle()
-                null
-            } else {
-                GalleryScanOutput(bitmap = bitmap, codes = parsed)
-            }
-        } catch (t: Throwable) {
-            bitmap.recycle()
-            throw t
+            barcodes.mapNotNull { BarcodeParser.parse(it) }
         } finally {
             scanner.close()
         }

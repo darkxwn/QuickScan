@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -100,6 +101,9 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
 import kotlin.math.min
 
+private const val AIM_HOLD_DURATION_MS = 650L
+private const val FLICKER_GRACE_MS = 180L
+
 private data class FrozenSession(
     val bitmap: Bitmap?,
     val sourceWidth: Int,
@@ -130,16 +134,66 @@ fun ScannerScreen() {
     var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
 
     var isScanningImage by remember { mutableStateOf(false) }
+    var isFreezingFrame by remember { mutableStateOf(false) }
     var frozenSession by remember { mutableStateOf<FrozenSession?>(null) }
     var liveDetectedBounds by remember { mutableStateOf<Rect?>(null) }
     var lockedResult by remember { mutableStateOf<ScanResult?>(null) }
     var activeResult by remember { mutableStateOf<ScanResult?>(null) }
 
+    var stableSinceMs by remember { mutableStateOf(0L) }
+    var lastSeenMs by remember { mutableStateOf(0L) }
+    var stableCodeKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    fun resetAimingState() {
+        stableSinceMs = 0L
+        lastSeenMs = 0L
+        stableCodeKeys = emptySet()
+    }
+
     fun clearSession() {
+        resetAimingState()
+        isFreezingFrame = false
         frozenSession = null
         liveDetectedBounds = null
         lockedResult = null
         activeResult = null
+    }
+
+    fun presentFrozenSession(
+        bitmap: Bitmap?,
+        sourceWidth: Int,
+        sourceHeight: Int,
+        isFitScale: Boolean,
+        codes: List<ScanResult>,
+    ) {
+        resetAimingState()
+        isFreezingFrame = false
+        isTorchEnabled = false
+        frozenSession = FrozenSession(
+            bitmap = bitmap,
+            sourceWidth = sourceWidth,
+            sourceHeight = sourceHeight,
+            isFitScale = isFitScale,
+            codes = codes,
+        )
+        if (codes.size == 1) {
+            val single = codes.first()
+            liveDetectedBounds = single.boundingBox?.let {
+                mapSourceRectToContainer(
+                    source = it,
+                    sourceWidth = sourceWidth,
+                    sourceHeight = sourceHeight,
+                    containerSize = containerSize,
+                    isFitScale = isFitScale,
+                )
+            }
+            lockedResult = single
+        } else {
+            liveDetectedBounds = null
+            lockedResult = null
+            activeResult = null
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
     }
 
     val positionedCodes = remember(frozenSession, containerSize) {
@@ -185,33 +239,13 @@ fun ScannerScreen() {
             try {
                 val output = GalleryBarcodeScanner.scanUri(context, uri)
                 if (output != null) {
-                    isTorchEnabled = false
-                    val session = FrozenSession(
+                    presentFrozenSession(
                         bitmap = output.bitmap,
                         sourceWidth = output.bitmap.width,
                         sourceHeight = output.bitmap.height,
                         isFitScale = true,
                         codes = output.codes,
                     )
-                    frozenSession = session
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    if (output.codes.size == 1) {
-                        val single = output.codes.first()
-                        liveDetectedBounds = single.boundingBox?.let {
-                            mapSourceRectToContainer(
-                                source = it,
-                                sourceWidth = output.bitmap.width,
-                                sourceHeight = output.bitmap.height,
-                                containerSize = containerSize,
-                                isFitScale = true,
-                            )
-                        }
-                        lockedResult = single
-                    } else {
-                        liveDetectedBounds = null
-                        lockedResult = null
-                        activeResult = null
-                    }
                 } else {
                     snackbarHostState.showSnackbar(
                         context.getString(R.string.no_barcode_found_in_image),
@@ -292,39 +326,93 @@ fun ScannerScreen() {
                         frozenSession != null ||
                         activeResult != null ||
                         lockedResult != null ||
-                        isScanningImage
+                        isScanningImage ||
+                        isFreezingFrame
                     ) {
                         return@MlKitAnalyzer
                     }
+                    val now = SystemClock.elapsedRealtime()
                     val barcodes = result?.getValue(barcodeScanner).orEmpty()
                     val parsedList = barcodes.mapNotNull { BarcodeParser.parse(it) }
                     if (parsedList.isEmpty()) {
-                        liveDetectedBounds = null
+                        if (lastSeenMs != 0L && now - lastSeenMs > FLICKER_GRACE_MS) {
+                            resetAimingState()
+                            liveDetectedBounds = null
+                        }
                         return@MlKitAnalyzer
                     }
 
-                    val snapshot = previewViewRef?.bitmap
+                    lastSeenMs = now
+                    val currentKeys = parsedList.map { it.rawValue }.toSet()
+                    if (currentKeys != stableCodeKeys) {
+                        stableCodeKeys = currentKeys
+                        stableSinceMs = now
+                    }
+
                     val viewW = previewViewRef?.width?.takeIf { it > 0 } ?: containerSize.width
                     val viewH = previewViewRef?.height?.takeIf { it > 0 } ?: containerSize.height
 
-                    isTorchEnabled = false
-                    frozenSession = FrozenSession(
-                        bitmap = snapshot,
-                        sourceWidth = viewW,
-                        sourceHeight = viewH,
-                        isFitScale = false,
-                        codes = parsedList,
+                    // Track the closest code in real time while the user aims.
+                    val closest = BarcodeParser.pickClosestBarcode(
+                        barcodes = barcodes,
+                        centerX = viewW / 2f,
+                        centerY = viewH / 2f,
                     )
+                    liveDetectedBounds = closest?.boundingBox?.let {
+                        Rect(
+                            left = it.left.toFloat(),
+                            top = it.top.toFloat(),
+                            right = it.right.toFloat(),
+                            bottom = it.bottom.toFloat(),
+                        )
+                    }
 
-                    if (parsedList.size == 1) {
-                        val single = parsedList.first()
-                        liveDetectedBounds = single.boundingBox
-                        lockedResult = single
+                    if (stableSinceMs == 0L || now - stableSinceMs < AIM_HOLD_DURATION_MS) {
+                        return@MlKitAnalyzer
+                    }
+
+                    // Stabilization window elapsed: freeze frame and detect all codes on the frozen snapshot.
+                    resetAimingState()
+                    isFreezingFrame = true
+                    isTorchEnabled = false
+                    val snapshot = previewViewRef?.bitmap
+
+                    if (snapshot != null) {
+                        coroutineScope.launch {
+                            try {
+                                val snapshotCodes = runCatching {
+                                    GalleryBarcodeScanner.scanBitmap(snapshot)
+                                }.getOrDefault(emptyList())
+
+                                if (snapshotCodes.isNotEmpty()) {
+                                    presentFrozenSession(
+                                        bitmap = snapshot,
+                                        sourceWidth = snapshot.width,
+                                        sourceHeight = snapshot.height,
+                                        isFitScale = false,
+                                        codes = snapshotCodes,
+                                    )
+                                } else {
+                                    presentFrozenSession(
+                                        bitmap = snapshot,
+                                        sourceWidth = viewW,
+                                        sourceHeight = viewH,
+                                        isFitScale = false,
+                                        codes = parsedList,
+                                    )
+                                }
+                            } finally {
+                                isFreezingFrame = false
+                            }
+                        }
                     } else {
-                        liveDetectedBounds = null
-                        lockedResult = null
-                        activeResult = null
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        presentFrozenSession(
+                            bitmap = null,
+                            sourceWidth = viewW,
+                            sourceHeight = viewH,
+                            isFitScale = false,
+                            codes = parsedList,
+                        )
                     }
                 },
             )
