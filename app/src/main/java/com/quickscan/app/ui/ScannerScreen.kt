@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,6 +37,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -196,7 +198,22 @@ fun ScannerScreen() {
         }
     }
 
-    val positionedCodes = remember(frozenSession, containerSize) {
+    val useFitForCurrentSession = remember(frozenSession, containerSize) {
+        val session = frozenSession ?: return@remember false
+        if (session.isFitScale) return@remember true
+        if (
+            session.sourceWidth > 0 &&
+            session.sourceHeight > 0 &&
+            containerSize.width > 0 &&
+            containerSize.height > 0
+        ) {
+            (session.sourceWidth > session.sourceHeight) != (containerSize.width > containerSize.height)
+        } else {
+            false
+        }
+    }
+
+    val positionedCodes = remember(frozenSession, containerSize, useFitForCurrentSession) {
         val session = frozenSession ?: return@remember emptyList()
         if (containerSize.width == 0 || containerSize.height == 0) return@remember emptyList()
         session.codes.mapIndexed { index, code ->
@@ -213,7 +230,7 @@ fun ScannerScreen() {
                     sourceWidth = session.sourceWidth,
                     sourceHeight = session.sourceHeight,
                     containerSize = containerSize,
-                    isFitScale = session.isFitScale,
+                    isFitScale = useFitForCurrentSession,
                 ),
             )
         }
@@ -505,7 +522,7 @@ fun ScannerScreen() {
                     Image(
                         bitmap = frozenBitmap.asImageBitmap(),
                         contentDescription = null,
-                        contentScale = if (currentSession.isFitScale) {
+                        contentScale = if (useFitForCurrentSession) {
                             ContentScale.Fit
                         } else {
                             ContentScale.Crop
@@ -515,9 +532,20 @@ fun ScannerScreen() {
                 }
             }
 
+            val overlayBounds = if (
+                currentSession != null &&
+                !isMultiCodeMode &&
+                positionedCodes.size == 1 &&
+                (lockedResult != null || activeResult != null)
+            ) {
+                positionedCodes.first().mappedBounds
+            } else {
+                liveDetectedBounds
+            }
+
             if (hasCameraPermission || currentSession != null) {
                 ScannerOverlay(
-                    detectedBounds = liveDetectedBounds,
+                    detectedBounds = overlayBounds,
                     isLocked = lockedResult != null || activeResult != null,
                     showRestingFrame = !isMultiCodeMode,
                     modifier = Modifier.fillMaxSize(),
@@ -554,6 +582,7 @@ fun ScannerScreen() {
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
+                    .displayCutoutPadding()
                     .padding(top = 16.dp, start = 24.dp, end = 24.dp),
             ) {
                 if (topHintText != null) {
@@ -581,7 +610,8 @@ fun ScannerScreen() {
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = 28.dp),
+                    .displayCutoutPadding()
+                    .padding(bottom = 24.dp),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -743,7 +773,9 @@ private fun CameraPermissionPlaceholder(
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .widthIn(max = 460.dp)
+                .fillMaxWidth(),
         ) {
             Column(
                 modifier = Modifier.padding(24.dp),

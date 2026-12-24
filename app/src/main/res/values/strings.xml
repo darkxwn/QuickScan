@@ -18,6 +18,7 @@
     <string name="no_app_to_open">No app found to open this content</string>
 
     <string name="action_open">Open</string>
+    <string name="action_connect">Connect</string>
     <string name="action_copy">Copy</string>
     <string name="action_copied">Copied</string>
     <string name="action_share">Share</string>
@@ -42,4 +43,7 @@
     <string name="wifi_password_label">Password</string>
     <string name="wifi_security_label">Security</string>
     <string name="wifi_security_open">Open</string>
+    <string name="wifi_connect_success">Network \"%1$s\" saved, connecting…</string>
+    <string name="wifi_already_saved">Network \"%1$s\" is already saved</string>
+    <string name="wifi_password_copied_open_settings">Password copied — select \"%1$s\" in Wi-Fi settings</string>
 </resources>

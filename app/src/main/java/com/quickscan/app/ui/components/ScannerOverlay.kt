@@ -64,6 +64,7 @@ fun ScannerOverlay(
     val marginPx = with(density) { 16.dp.toPx() }
     val detectionPaddingPx = with(density) { 10.dp.toPx() }
     val minBoxSizePx = with(density) { 64.dp.toPx() }
+    val maxRestingSidePx = with(density) { 340.dp.toPx() }
     val cornerRadiusPx = with(density) { 20.dp.toPx() }
     val bracketLengthPx = with(density) { 28.dp.toPx() }
     val restingStrokePx = with(density) { 3.5.dp.toPx() }
@@ -76,6 +77,7 @@ fun ScannerOverlay(
         marginPx,
         detectionPaddingPx,
         minBoxSizePx,
+        maxRestingSidePx,
     ) {
         if (canvasSize.width == 0 || canvasSize.height == 0) {
             Rect.Zero
@@ -89,7 +91,7 @@ fun ScannerOverlay(
                 maxHeight = canvasSize.height.toFloat(),
             )
         } else if (showRestingFrame) {
-            val side = min(canvasSize.width, canvasSize.height) * 0.62f
+            val side = min(min(canvasSize.width, canvasSize.height) * 0.58f, maxRestingSidePx)
             val left = (canvasSize.width - side) / 2f
             val top = (canvasSize.height - side) / 2f
             Rect(left, top, left + side, top + side)

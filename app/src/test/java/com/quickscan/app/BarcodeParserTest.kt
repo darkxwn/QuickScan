@@ -3,9 +3,12 @@ package com.quickscan.app
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.quickscan.app.model.BarcodeSymbology
 import com.quickscan.app.model.ScanContentType
+import com.quickscan.app.model.WifiSecurityType
 import com.quickscan.app.scanner.BarcodeParser
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BarcodeParserTest {
@@ -48,6 +51,39 @@ class BarcodeParserTest {
             rawValue = "4601234567890",
         )
         assertEquals(ScanContentType.PRODUCT, type)
+        assertNull(uri)
+    }
+
+    @Test
+    fun `parses wpa2 wifi qr with escaped characters and hidden flag`() {
+        val wifi = BarcodeParser.parseWifiDetails("WIFI:S:Home\\;Net;T:WPA;P:pass\\:123;H:true;;")
+        assertNotNull(wifi)
+        assertEquals("Home;Net", wifi?.ssid)
+        assertEquals("pass:123", wifi?.password)
+        assertEquals(WifiSecurityType.WPA2, wifi?.securityType)
+        assertEquals("WPA/WPA2", wifi?.securityLabel)
+        assertTrue(wifi?.isHidden == true)
+    }
+
+    @Test
+    fun `parses wpa3 sae and open wifi qr payloads`() {
+        val wpa3 = BarcodeParser.parseWifiDetails("WIFI:S:FastNet;T:SAE;P:supersecret;;")
+        assertEquals(WifiSecurityType.WPA3, wpa3?.securityType)
+        assertEquals("WPA3", wpa3?.securityLabel)
+
+        val open = BarcodeParser.parseWifiDetails("WIFI:S:CafeGuest;T:nopass;;")
+        assertEquals(WifiSecurityType.OPEN, open?.securityType)
+        assertNull(open?.password)
+        assertNull(open?.securityLabel)
+    }
+
+    @Test
+    fun `classifies wifi payload even when reported as plain text`() {
+        val (type, uri) = BarcodeParser.classify(
+            valueType = Barcode.TYPE_TEXT,
+            rawValue = "WIFI:S:Hotspot;T:WPA;P:12345678;;",
+        )
+        assertEquals(ScanContentType.WIFI, type)
         assertNull(uri)
     }
 

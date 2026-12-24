@@ -18,6 +18,7 @@
     <string name="no_app_to_open">Не найдено приложение для открытия</string>
 
     <string name="action_open">Открыть</string>
+    <string name="action_connect">Подключить</string>
     <string name="action_copy">Копировать</string>
     <string name="action_copied">Скопировано</string>
     <string name="action_share">Поделиться</string>
@@ -42,4 +43,7 @@
     <string name="wifi_password_label">Пароль</string>
     <string name="wifi_security_label">Защита</string>
     <string name="wifi_security_open">Без пароля</string>
+    <string name="wifi_connect_success">Сеть «%1$s» сохранена, подключаемся…</string>
+    <string name="wifi_already_saved">Сеть «%1$s» уже сохранена</string>
+    <string name="wifi_password_copied_open_settings">Пароль скопирован — выберите «%1$s» в настройках Wi-Fi</string>
 </resources>

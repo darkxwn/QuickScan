@@ -6,6 +6,7 @@ import com.quickscan.app.model.BarcodeSymbology
 import com.quickscan.app.model.ScanContentType
 import com.quickscan.app.model.ScanResult
 import com.quickscan.app.model.WifiDetails
+import com.quickscan.app.model.WifiSecurityType
 import kotlin.math.hypot
 
 object BarcodeParser {
@@ -42,18 +43,7 @@ object BarcodeParser {
             )
         }
 
-        val wifiDetails = barcode.wifi?.let { wifi ->
-            WifiDetails(
-                ssid = wifi.ssid.orEmpty(),
-                password = wifi.password?.takeIf { it.isNotEmpty() },
-                securityLabel = when (wifi.encryptionType) {
-                    Barcode.WiFi.TYPE_WPA -> "WPA/WPA2"
-                    Barcode.WiFi.TYPE_WEP -> "WEP"
-                    Barcode.WiFi.TYPE_OPEN -> null
-                    else -> null
-                },
-            )
-        }
+        val wifiDetails = parseWifiDetails(rawValue = raw, mlKitWifi = barcode.wifi)
 
         val (contentType, actionUri) = classify(
             valueType = barcode.valueType,
@@ -78,6 +68,116 @@ object BarcodeParser {
         )
     }
 
+    internal fun parseWifiDetails(
+        rawValue: String,
+        mlKitWifi: Barcode.WiFi? = null,
+    ): WifiDetails? {
+        val trimmed = rawValue.trim()
+        if (trimmed.startsWith("WIFI:", ignoreCase = true)) {
+            val fields = splitWifiFields(trimmed.substring(5))
+            var ssid = ""
+            var password: String? = null
+            var securityToken = ""
+            var isHidden = false
+
+            for (field in fields) {
+                when {
+                    field.startsWith("S:") -> ssid = unescapeWifiValue(field.substring(2))
+                    field.startsWith("P:") -> password = unescapeWifiValue(field.substring(2))
+                        .takeIf { it.isNotEmpty() }
+                    field.startsWith("T:") -> securityToken = field.substring(2).trim().uppercase()
+                    field.startsWith("H:") -> isHidden = field.substring(2).trim().equals("true", ignoreCase = true)
+                }
+            }
+
+            if (ssid.isNotBlank() || mlKitWifi != null) {
+                val resolvedSsid = ssid.ifBlank { mlKitWifi?.ssid.orEmpty() }
+                val resolvedPassword = password ?: mlKitWifi?.password?.takeIf { it.isNotEmpty() }
+                val (securityType, securityLabel) = when (securityToken) {
+                    "SAE", "WPA3" -> WifiSecurityType.WPA3 to "WPA3"
+                    "WEP" -> WifiSecurityType.WEP to "WEP"
+                    "NOPASS" -> WifiSecurityType.OPEN to null
+                    "" -> if (resolvedPassword.isNullOrEmpty()) {
+                        WifiSecurityType.OPEN to null
+                    } else {
+                        WifiSecurityType.WPA2 to "WPA/WPA2"
+                    }
+                    else -> WifiSecurityType.WPA2 to "WPA/WPA2"
+                }
+                if (resolvedSsid.isNotBlank()) {
+                    return WifiDetails(
+                        ssid = resolvedSsid,
+                        password = resolvedPassword,
+                        securityType = securityType,
+                        securityLabel = securityLabel,
+                        isHidden = isHidden,
+                    )
+                }
+            }
+        }
+
+        return mlKitWifi?.let { wifi ->
+            val ssid = wifi.ssid.orEmpty()
+            if (ssid.isBlank()) return@let null
+            val (securityType, securityLabel) = when (wifi.encryptionType) {
+                Barcode.WiFi.TYPE_WPA -> WifiSecurityType.WPA2 to "WPA/WPA2"
+                Barcode.WiFi.TYPE_WEP -> WifiSecurityType.WEP to "WEP"
+                Barcode.WiFi.TYPE_OPEN -> WifiSecurityType.OPEN to null
+                else -> WifiSecurityType.WPA3 to "WPA3"
+            }
+            WifiDetails(
+                ssid = ssid,
+                password = wifi.password?.takeIf { it.isNotEmpty() },
+                securityType = securityType,
+                securityLabel = securityLabel,
+            )
+        }
+    }
+
+    private fun splitWifiFields(body: String): List<String> {
+        val result = mutableListOf<String>()
+        val current = StringBuilder()
+        var escaped = false
+        for (ch in body) {
+            if (escaped) {
+                current.append('\\').append(ch)
+                escaped = false
+            } else if (ch == '\\') {
+                escaped = true
+            } else if (ch == ';') {
+                if (current.isNotEmpty()) {
+                    result.add(current.toString())
+                    current.clear()
+                }
+            } else {
+                current.append(ch)
+            }
+        }
+        if (current.isNotEmpty()) {
+            result.add(current.toString())
+        }
+        return result
+    }
+
+    private fun unescapeWifiValue(value: String): String {
+        val out = StringBuilder(value.length)
+        var escaped = false
+        for (ch in value) {
+            if (escaped) {
+                out.append(ch)
+                escaped = false
+            } else if (ch == '\\') {
+                escaped = true
+            } else {
+                out.append(ch)
+            }
+        }
+        if (escaped) {
+            out.append('\\')
+        }
+        return out.toString()
+    }
+
     internal fun classify(
         valueType: Int,
         rawValue: String,
@@ -88,6 +188,9 @@ object BarcodeParser {
         geoLat: Double? = null,
         geoLng: Double? = null,
     ): Pair<ScanContentType, String?> {
+        if (rawValue.trim().startsWith("WIFI:", ignoreCase = true)) {
+            return ScanContentType.WIFI to null
+        }
         return when (valueType) {
             Barcode.TYPE_URL -> {
                 val url = normalizeWebUrl(urlCandidate ?: rawValue)
@@ -132,6 +235,9 @@ object BarcodeParser {
     internal fun classifyPlainText(rawValue: String): Pair<ScanContentType, String?> {
         val trimmed = rawValue.trim()
         return when {
+            trimmed.startsWith("WIFI:", ignoreCase = true) -> {
+                ScanContentType.WIFI to null
+            }
             trimmed.startsWith("http://", ignoreCase = true) ||
                 trimmed.startsWith("https://", ignoreCase = true) -> {
                 ScanContentType.URL to trimmed

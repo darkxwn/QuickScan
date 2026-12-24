@@ -31,10 +31,19 @@ enum class BarcodeSymbology {
     UNKNOWN,
 }
 
+enum class WifiSecurityType {
+    OPEN,
+    WPA2,
+    WPA3,
+    WEP,
+}
+
 data class WifiDetails(
     val ssid: String,
     val password: String?,
+    val securityType: WifiSecurityType = WifiSecurityType.WPA2,
     val securityLabel: String?,
+    val isHidden: Boolean = false,
 )
 
 data class ScanResult(

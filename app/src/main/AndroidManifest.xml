@@ -23,8 +23,8 @@
         android:theme="@style/Theme.QuickScan">
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:exported="true"
-            android:screenOrientation="portrait"
             android:theme="@style/Theme.QuickScan">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
