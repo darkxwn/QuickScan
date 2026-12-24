@@ -47,7 +47,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -251,155 +254,117 @@ fun ScanResultBottomSheet(
                 }
             }
 
-            // Scanned payload card
+            // Scanned payload card with inline copy icon on the right
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 200.dp)
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                        .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (result.wifiDetails != null) {
-                        val wifi = result.wifiDetails
-                        WifiFieldRow(
-                            label = stringResource(R.string.wifi_network_label),
-                            value = wifi.ssid,
-                        )
-                        WifiFieldRow(
-                            label = stringResource(R.string.wifi_security_label),
-                            value = wifi.securityLabel ?: stringResource(R.string.wifi_security_open),
-                        )
-                        if (!wifi.password.isNullOrEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(max = 200.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (result.wifiDetails != null) {
+                            val wifi = result.wifiDetails
                             WifiFieldRow(
-                                label = stringResource(R.string.wifi_password_label),
-                                value = wifi.password,
+                                label = stringResource(R.string.wifi_network_label),
+                                value = wifi.ssid,
                             )
-                        }
-                    } else {
-                        SelectionContainer {
-                            Text(
-                                text = result.displayValue,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
+                            WifiFieldRow(
+                                label = stringResource(R.string.wifi_security_label),
+                                value = wifi.securityLabel ?: stringResource(R.string.wifi_security_open),
                             )
-                        }
-                    }
-                }
-            }
-
-            // Primary utility actions: Copy & Share
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                FilledTonalButton(
-                    onClick = {
-                        val textToCopy = result.wifiDetails?.password
-                            ?.takeIf { it.isNotEmpty() }
-                            ?: result.rawValue
-                        clipboardManager.setText(AnnotatedString(textToCopy))
-                        copied = true
-                    },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(
-                        imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(
-                            if (copied) R.string.action_copied else R.string.action_copy,
-                        ),
-                        maxLines = 1,
-                    )
-                }
-
-                FilledTonalButton(
-                    onClick = {
-                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, result.rawValue)
-                        }
-                        val chooser = Intent.createChooser(
-                            sendIntent,
-                            context.getString(R.string.share_chooser_title),
-                        )
-                        context.startActivity(chooser)
-                    },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Share,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.action_share),
-                        maxLines = 1,
-                    )
-                }
-            }
-
-            // Secondary row: Save as image + Open (if openable URI)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                FilledTonalButton(
-                    onClick = {
-                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-                            val hasPerm = ContextCompat.checkSelfPermission(
-                                context,
-                                Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                            ) == PackageManager.PERMISSION_GRANTED
-                            if (hasPerm) {
-                                triggerSaveImage()
-                            } else {
-                                storagePermissionLauncher.launch(
-                                    Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                            if (!wifi.password.isNullOrEmpty()) {
+                                WifiFieldRow(
+                                    label = stringResource(R.string.wifi_password_label),
+                                    value = wifi.password,
                                 )
                             }
                         } else {
-                            triggerSaveImage()
+                            SelectionContainer {
+                                Text(
+                                    text = result.displayValue,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
                         }
-                    },
-                    enabled = !isSavingImage,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
-                ) {
-                    if (isSavingImage) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                        )
-                    } else {
+                    }
+
+                    IconButton(
+                        onClick = {
+                            val textToCopy = result.wifiDetails?.password
+                                ?.takeIf { it.isNotEmpty() }
+                                ?: result.rawValue
+                            clipboardManager.setText(AnnotatedString(textToCopy))
+                            copied = true
+                        },
+                        colors = IconButtonDefaults.iconButtonColors(
+                            contentColor = if (copied) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        ),
+                    ) {
                         Icon(
-                            imageVector = if (imageSaved) Icons.Rounded.Check else Icons.Rounded.Download,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                            imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                            contentDescription = stringResource(
+                                if (copied) R.string.action_copied else R.string.action_copy,
+                            ),
                         )
                     }
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(
-                            if (imageSaved) R.string.action_saved_image else R.string.action_save_image,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
+            }
 
-                val actionUri = result.actionUri
+            fun shareResult() {
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, result.rawValue)
+                }
+                val chooser = Intent.createChooser(
+                    sendIntent,
+                    context.getString(R.string.share_chooser_title),
+                )
+                context.startActivity(chooser)
+            }
+
+            fun saveImageWithPermissionCheck() {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                    val hasPerm = ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (hasPerm) {
+                        triggerSaveImage()
+                    } else {
+                        storagePermissionLauncher.launch(
+                            Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                        )
+                    }
+                } else {
+                    triggerSaveImage()
+                }
+            }
+
+            // Bottom action bar: stretched Open + icon buttons for Share and Save (or Share + Save when non-openable)
+            val actionUri = result.actionUri
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 if (actionUri != null) {
                     Button(
                         onClick = {
@@ -427,6 +392,83 @@ fun ScanResultBottomSheet(
                         Text(
                             text = stringResource(R.string.action_open),
                             maxLines = 1,
+                        )
+                    }
+
+                    FilledTonalIconButton(
+                        onClick = ::shareResult,
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = stringResource(R.string.action_share),
+                        )
+                    }
+
+                    FilledTonalIconButton(
+                        onClick = ::saveImageWithPermissionCheck,
+                        enabled = !isSavingImage,
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        if (isSavingImage) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (imageSaved) Icons.Rounded.Check else Icons.Rounded.Download,
+                                contentDescription = stringResource(
+                                    if (imageSaved) R.string.action_saved_image else R.string.action_save_image,
+                                ),
+                            )
+                        }
+                    }
+                } else {
+                    FilledTonalButton(
+                        onClick = ::shareResult,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.action_share),
+                            maxLines = 1,
+                        )
+                    }
+
+                    FilledTonalButton(
+                        onClick = ::saveImageWithPermissionCheck,
+                        enabled = !isSavingImage,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp),
+                    ) {
+                        if (isSavingImage) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (imageSaved) Icons.Rounded.Check else Icons.Rounded.Download,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(
+                                if (imageSaved) R.string.action_saved_image else R.string.action_save_image,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

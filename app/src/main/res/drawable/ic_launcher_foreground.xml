@@ -4,32 +4,32 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Minimal Material 3 viewfinder corners + center QR accent -->
+    <!-- Minimal Material 3 viewfinder corners + center QR accent sized inside circular safe zone -->
     <path
-        android:pathData="M30,42 L30,34 C30,31.8 31.8,30 34,30 L42,30"
+        android:pathData="M36,44.5 L36,39.5 C36,37.57 37.57,36 39.5,36 L44.5,36"
         android:strokeColor="#A8C7FA"
-        android:strokeWidth="5"
+        android:strokeWidth="4.2"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
-        android:pathData="M66,30 L74,30 C76.2,30 78,31.8 78,34 L78,42"
+        android:pathData="M63.5,36 L68.5,36 C70.43,36 72,37.57 72,39.5 L72,44.5"
         android:strokeColor="#A8C7FA"
-        android:strokeWidth="5"
+        android:strokeWidth="4.2"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
-        android:pathData="M78,66 L78,74 C78,76.2 76.2,78 74,78 L66,78"
+        android:pathData="M72,63.5 L72,68.5 C72,70.43 70.43,72 68.5,72 L63.5,72"
         android:strokeColor="#A8C7FA"
-        android:strokeWidth="5"
+        android:strokeWidth="4.2"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
-        android:pathData="M42,78 L34,78 C31.8,78 30,76.2 30,74 L30,66"
+        android:pathData="M44.5,72 L39.5,72 C37.57,72 36,70.43 36,68.5 L36,63.5"
         android:strokeColor="#A8C7FA"
-        android:strokeWidth="5"
+        android:strokeWidth="4.2"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
         android:fillColor="#E3E3E3"
-        android:pathData="M42,42h10v10h-10zM56,42h10v10h-10zM42,56h10v10h-10zM59,59h7v7h-7z" />
+        android:pathData="M44,44h8v8h-8zM56,44h8v8h-8zM44,56h8v8h-8zM58,58h6v6h-6z" />
 </vector>
